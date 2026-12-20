@@ -44,4 +44,4 @@
 ```
 
 ## Деплой на Vercel
-https://t-hackaton-imn0nphf0-aidimys-projects.vercel.app
+https://t-hackaton.vercel.app
