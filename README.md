@@ -44,5 +44,4 @@
 ```
 
 ## Деплой на Vercel
-
-Импортируйте репозиторий в Vercel и добавьте те же три переменные в Environment Variables для нужных окружений. Перед первым деплоем примените оба SQL-файла в Supabase. PDF route запускается в Node.js runtime и включает Roboto из `pdfmake` для кириллицы.
+https://t-hackaton-imn0nphf0-aidimys-projects.vercel.app
