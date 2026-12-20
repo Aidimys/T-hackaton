@@ -1,69 +1,158 @@
-import Image from "next/image";
+import { Suspense } from "react";
+import Link from "next/link";
+import { AddAnimalForm } from "@/components/animal-forms";
+import { AnimalCard } from "@/components/animal-card";
+import { AnimalFilters } from "@/components/animal-filters";
+import { getAnimals, getShelters } from "@/lib/data";
+import type { AnimalFilters as Filters } from "@/lib/data";
+import type { Animal } from "@/lib/types";
 
-export default function Home() {
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+function first(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function parseAge(value: string | undefined) {
+  if (!value || !/^\d{1,3}$/.test(value)) return undefined;
+  const age = Number(value);
+  return age <= 100 ? age : undefined;
+}
+
+function LoadingCatalog() {
+  return <div aria-label="Загрузка каталога" className="loading-panel">Открываем каталог питомцев…</div>;
+}
+
+function DataError() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+    <div className="error-panel" role="status">
+      <strong>Не удалось загрузить данные.</strong>
+      <p>Проверьте переменные Supabase и примените SQL-миграцию проекта.</p>
     </div>
+  );
+}
+
+async function loadCatalog(filters: Filters) {
+  try {
+    const [animals, shelters] = await Promise.all([getAnimals(filters), getShelters()]);
+    return { animals, shelters };
+  } catch (error) {
+    console.error("Unable to load catalog:", error);
+    return null;
+  }
+}
+
+async function HomeContent({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams;
+  const speciesValue = first(params.species);
+  const species = ["собака", "кошка", "другое"].includes(speciesValue ?? "")
+    ? (speciesValue as Animal["species"])
+    : undefined;
+  const ageMin = parseAge(first(params.ageMin));
+  const ageMax = parseAge(first(params.ageMax));
+  const location = first(params.location)?.trim().slice(0, 100) || undefined;
+  const filters: Filters = {
+    species,
+    ...(ageMin !== undefined ? { ageMin: ageMin * 12 } : {}),
+    ...(ageMax !== undefined ? { ageMax: ageMax * 12 + 11 } : {}),
+    location,
+  };
+
+  const catalog = await loadCatalog(filters);
+  if (!catalog) return <DataError />;
+  const { animals, shelters } = catalog;
+
+  return (
+      <>
+        <section className="catalog-section" id="catalog">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">Знакомьтесь, они ждут</p>
+              <h2>Питомцы ищут дом</h2>
+            </div>
+            <p className="section-aside">{animals.length} историй — и каждая может стать счастливой</p>
+          </div>
+          <AnimalFilters
+            ageMin={first(params.ageMin)}
+            ageMax={first(params.ageMax)}
+            location={location}
+            species={species}
+          />
+          {animals.length ? (
+            <div className="animal-grid">
+              {animals.map((animal) => <AnimalCard animal={animal} key={animal.id} />)}
+            </div>
+          ) : (
+            <div className="empty-panel">
+              <span aria-hidden="true" className="empty-paw">🐾</span>
+              <h3>По этим условиям пока никого нет</h3>
+              <p>Измените фильтры или загляните позже — новые питомцы появляются здесь.</p>
+              <Link className="button button-outline" href="/#catalog">Показать всех</Link>
+            </div>
+          )}
+        </section>
+        <section className="add-animal-section" id="add-animal">
+          <div className="add-animal-intro">
+            <p className="eyebrow">Для волонтёров и приютов</p>
+            <h2>Добавьте питомца</h2>
+            <p>Заполните карточку и, если нужно, откройте сбор. Данные сохраняются в Supabase.</p>
+          </div>
+          <div className="form-card">
+            <AddAnimalForm shelters={shelters} />
+          </div>
+        </section>
+      </>
+  );
+}
+
+export default function Home({ searchParams }: PageProps<"/">) {
+  return (
+    <>
+      <section className="hero">
+        <div className="hero-content">
+          <p className="eyebrow">Тепло начинается с тебя</p>
+          <h1>У каждого хвостика должен быть <span>свой человек.</span></h1>
+          <p className="hero-copy">
+            Помогаем животным из приютов найти дом и собираем поддержку для тех,
+            кому она нужна прямо сейчас.
+          </p>
+          <div className="hero-actions">
+            <Link className="button button-dark" href="/#catalog">
+              Найти друга <span aria-hidden="true">↗</span>
+            </Link>
+            <Link className="text-link" href="/report">
+              Посмотреть отчётность <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+          <div className="hero-note">
+            <span aria-hidden="true" className="note-icon">✳</span>
+            <span>Забота — это маленькие шаги, которые меняют чью-то жизнь.</span>
+          </div>
+        </div>
+        <div aria-hidden="true" className="hero-art">
+          <div className="art-sun" />
+          <div className="art-card art-card-back">
+            <span className="art-card-eyebrow">Ищу дом</span>
+            <span className="art-card-name">Будь моим<br />человеком</span>
+          </div>
+          <div className="art-card art-card-front">
+            <span className="art-paw">🐕</span>
+            <span className="art-stamp">НОВЫЙ<br />ДРУГ</span>
+          </div>
+          <span className="art-spark art-spark-one">✳</span>
+          <span className="art-spark art-spark-two">✦</span>
+          <span className="art-caption">дружба<br />без условий</span>
+        </div>
+        <div className="hero-bottom">
+          <span>Животные, которым нужна семья</span>
+          <span aria-hidden="true">↓</span>
+        </div>
+      </section>
+      <main className="page-main">
+        <Suspense fallback={<LoadingCatalog />}>
+          <HomeContent searchParams={searchParams} />
+        </Suspense>
+      </main>
+    </>
   );
 }

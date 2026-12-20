@@ -1,36 +1,48 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Дай лапу
 
-## Getting Started
+Сервис для каталога животных из приютов, заявок на знакомство и демонстрационных пожертвований. Next.js App Router работает с уже созданной схемой Supabase; данные не хранятся в памяти приложения.
 
-First, run the development server:
+## Запуск локально
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+1. Убедитесь, что в существующем Supabase-проекте есть исходные таблицы, представления, политики и bucket `animal-photos`.
+2. Выполните `supabase/migrations/0002_mvp_extensions.sql`. Миграция добавляет таблицу расходов и атомарные серверные операции создания питомца и пожертвования.
+3. Скопируйте `.env.example` в `.env.local` и заполните значения:
+   - `SUPABASE_URL` — URL проекта Supabase.
+   - `SUPABASE_SERVICE_ROLE_KEY` — service-role key. Он используется только сервером, никогда не добавляйте его в `NEXT_PUBLIC_*`.
+   - `ADMIN_TOKEN` — длинный секрет для создания питомцев и загрузки расходов.
+4. Установите зависимости и запустите приложение:
+
+   ```bash
+   npm install
+   npm run dev
+   ```
+
+Не запускайте заново исходный setup SQL поверх базы с данными: он удаляет исходные таблицы перед созданием схемы. Для нового Supabase-проекта сначала безопасно создайте базовую схему, затем примените миграцию выше. Демо-данные специально не создаются: пустой каталог честно показывает пустое состояние, а не моковые карточки.
+
+## Возможности
+
+- Каталог животных с фильтрами по виду, возрасту и городу.
+- Страница питомца с активными сборами, пожертвованием, заявкой на усыновление и PDF-отчётом.
+- Общая отчётность по пожертвованиям и расходам на корм/лечение.
+- `POST /api/admin/spendings` принимает JSON-массив записей расходов. Передавайте `x-admin-token`; повторная загрузка добавляет записи.
+- `POST /api/animals` требует `x-admin-token`. В форме добавления питомца введите тот же код.
+- Платёж не выполняется: пожертвование сохраняется в Supabase как демонстрационная запись.
+
+Пример загрузки расходов:
+
+```json
+[
+  {
+    "animalId": 1,
+    "fundraiserId": 1,
+    "category": "feed",
+    "amount": 25.5,
+    "description": "Сухой корм",
+    "spentAt": "2026-12-20T10:00:00Z"
+  }
+]
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Деплой на Vercel
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Импортируйте репозиторий в Vercel и добавьте те же три переменные в Environment Variables для нужных окружений. Перед первым деплоем примените оба SQL-файла в Supabase. PDF route запускается в Node.js runtime и включает Roboto из `pdfmake` для кириллицы.
